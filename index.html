@@ -796,7 +796,7 @@ body.player .foot{margin-top:24px}
     <div class="pcount" id="pcount"></div>
     <button class="btn btn-go" id="joinGo">Start game</button>
     <div><button class="btn btn-ghost-w" id="resume" hidden>Resume previous game</button></div>
-    <div style="margin-top:10px"><button class="btn btn-ghost-w" id="wipe2">Clear all players &amp; reset</button></div>
+    <div style="margin-top:10px"><button class="btn btn-ghost-w" id="viewQ">View questions as host</button> <button class="btn btn-ghost-w" id="wipe2">Clear all players &amp; reset</button></div>
   </div>
 </section>
 
@@ -968,7 +968,7 @@ const liveMode=()=>live.length>0;
 /* ---------- timer ---------- */
 const locked=()=>G.timerEnd>0&&Date.now()>=G.timerEnd;
 const TSEC=30;
-function startTimer(){G.timerEnd=G.rev[G.i]?0:Date.now()+TSEC*1000}
+function startTimer(){G.timerEnd=(G.rev[G.i]||G.phase!=='q')?0:Date.now()+TSEC*1000}
 let lastLk=false,tupKey=null,tupT=null;
 function showTimeUp(){const e=$('tup');if(!e)return;e.classList.add('show');clearTimeout(tupT);tupT=setTimeout(()=>e.classList.remove('show'),2600)}
 setInterval(()=>{
@@ -1009,7 +1009,7 @@ function renderStage(){
   $('stage').innerHTML=`
     <svg class="bgflake" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-flake"/></svg>
     <div class="meta">
-      <span class="chip num">${q.tb?'Tiebreaker':'Question '+(G.i+1)}</span>
+      ${G.phase==='lobby'?'<span class="chip" style="background:var(--xmas-red);color:#fff;border-color:var(--xmas-red)">Preview &middot; game not started</span>':''}<span class="chip num">${q.tb?'Tiebreaker':'Question '+(G.i+1)}</span>
       <span class="chip">${q.c}</span>${reg}${q.tag?`<span class="chip">${q.tag}</span>`:''}
     </div>
     <div class="qrow"><h2 class="qtext">${q.q}</h2><div class="tcol">${timerHTML(true)}<div class="anscount" id="ansCount"></div></div></div>
@@ -1313,6 +1313,7 @@ $('joinGo').onclick=()=>{
 };
 $('resume').onclick=()=>{G=PREV;PREV=null;held=false;joinOpen=false;$('join').classList.remove('show');commit();renderHost()};
 $('editP').onclick=()=>openJoin();
+$('viewQ').onclick=()=>{joinOpen=false;$('join').classList.remove('show');renderHost()};
 $('playToo').onclick=()=>{try{localStorage.setItem('pr-xmas-role','player')}catch(e){}location.hash='play';location.reload()};
 let armed=false;
 $('reset').onclick=()=>{
