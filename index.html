@@ -585,6 +585,17 @@ svg[data-c] .earR{transform-origin:0 100%;animation:earR 5s ease-in-out infinite
 [hidden]{display:none!important}
 body.booting .wrap,body.booting .foot{visibility:hidden}
 .live-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#99CC33;box-shadow:0 0 0 3px rgba(153,204,51,.28);margin-right:8px;vertical-align:middle}
+.tcol{display:flex;flex-direction:column;align-items:center;gap:8px;flex:none}
+.anscount{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:var(--pr-royal-blue);border-radius:999px;padding:5px 12px;white-space:nowrap}
+.anscount:empty{display:none}
+.anscount b{font-size:15px;margin-right:2px}
+.anscount.all{background:#2a7a00}
+#tup{position:fixed;inset:0;display:none;place-items:center;z-index:95;pointer-events:none;background:rgba(0,0,40,.35)}
+#tup.show{display:grid}
+#tup .tup-in{background:var(--xmas-red);color:#fff;border-radius:24px;padding:28px 44px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:tuppop .35s cubic-bezier(.2,1.4,.4,1)}
+#tup h2{margin:0;font-size:clamp(34px,8vw,60px);color:#fff}
+#tup p{margin:8px 0 0;font-size:17px;opacity:.95}
+@keyframes tuppop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
 .anshead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
 .anshead:empty{display:none}
 .ainfo{font-size:14px;font-weight:600;color:var(--fg-2);margin-right:6px}
@@ -838,7 +849,7 @@ body.player .foot{margin-top:24px}
         <div class="tools">
           <button class="btn btn-ghost btn-sm" id="editP">Edit players</button>
           <button class="btn btn-ghost btn-sm" id="playToo">Play on this device</button>
-          <button class="btn btn-warn btn-sm" id="reset">Reset scores</button>
+          <button class="btn btn-warn btn-sm" id="reset">Restart game</button>
         </div>
       </section>
       <section class="card">
@@ -848,8 +859,8 @@ body.player .foot{margin-top:24px}
       <section class="card">
         <div class="card-h"><h3><svg class="hi" viewBox="0 0 120 120"><use href="#c-gift"/></svg>Host guide</h3></div>
         <ol class="tips">
-          <li><span class="n">1</span><span>Share the link. Everyone types a nick and answers on their phone. Read the question aloud and start the 30 second timer with the ring.</span></li>
-          <li><span class="n">2</span><span>When the answers are in, click <b>Reveal answer</b>. Correct players get a point automatically.</span></li>
+          <li><span class="n">1</span><span>Share the link. Everyone types a nick and answers on their phone. Read the question aloud. The 30 second timer starts on its own.</span></li>
+          <li><span class="n">2</span><span>When everyone has answered, the answer is revealed automatically. If time runs out, click <b>Reveal answer</b>. Correct players get a point automatically.</span></li>
           <li><span class="n">3</span><span>Need to fix a point? Tap a nick under the answer to add or remove it.</span></li>
           <li><span class="n">4</span><span>Tied after 14? Play the tiebreaker (TB). It only breaks ties.</span></li>
         </ol>
@@ -857,6 +868,7 @@ body.player .foot{margin-top:24px}
     </div>
   </div>
 </main>
+<div id="tup" aria-live="assertive"><div class="tup-in"><h2>Time&rsquo;s up!</h2><p>Answers are locked.</p></div></div>
 <footer class="foot">
   <div class="foot-in">
     <div class="foot-ico sticker" aria-hidden="true">
@@ -954,7 +966,13 @@ const liveMode=()=>live.length>0;
 const locked=()=>G.timerEnd>0&&Date.now()>=G.timerEnd;
 const TSEC=30;
 function startTimer(){G.timerEnd=G.rev[G.i]?0:Date.now()+TSEC*1000}
-let lastLk=false;
+let lastLk=false,tupKey=null,tupT=null;
+function showTimeUp(){const e=$('tup');if(!e)return;e.classList.add('show');clearTimeout(tupT);tupT=setTimeout(()=>e.classList.remove('show'),2600)}
+setInterval(()=>{
+  if(G.phase!=='q'||G.rev[G.i]||!locked()){tupKey=null;if(G.rev[G.i]||G.phase!=='q'){const e=$('tup');if(e)e.classList.remove('show')}return}
+  const key=G.game+':'+G.i;
+  if(tupKey!==key){tupKey=key;if(Date.now()-G.timerEnd<4000)showTimeUp()}
+},300);
 setInterval(()=>{if(role==='player'&&G.phase==='q'&&!G.rev[G.i]){const l=locked();if(l!==lastLk){lastLk=l;renderPlayer()}}},400);
 function timerLeft(){return G.timerEnd?Math.max(0,Math.min(30,Math.ceil((G.timerEnd-Date.now())/1000))):30}
 function drawTimer(){
@@ -991,7 +1009,7 @@ function renderStage(){
       <span class="chip num">${q.tb?'Tiebreaker':'Question '+(G.i+1)}</span>
       <span class="chip">${q.c}</span>${reg}${q.tag?`<span class="chip">${q.tag}</span>`:''}
     </div>
-    <div class="qrow"><h2 class="qtext">${q.q}</h2>${timerHTML(true)}</div>
+    <div class="qrow"><h2 class="qtext">${q.q}</h2><div class="tcol">${timerHTML(true)}<div class="anscount" id="ansCount"></div></div></div>
     <div class="opts">${opts}</div>
     <div class="anshead" id="ansInfo"></div>
     <div class="fact ${rev?'show':''}"><div class="eyebrow">Did you know?</div><p>${q.f}</p></div>
@@ -1020,9 +1038,11 @@ function renderChips(){
 }
 function updateAnsInfo(){
   const el=$('ansInfo');if(!el)return;
-  if(!liveMode()){el.innerHTML='';return}
+  const ac=$('ansCount');
+  if(!liveMode()){el.innerHTML='';if(ac)ac.innerHTML='';return}
   const q=G.i,rev=!!G.rev[q],cur=live.filter(p=>p.g===G.game);
   const answered=cur.filter(p=>p.ans&&p.ans[q]!==undefined);
+  if(ac){ac.innerHTML=`<b>${answered.length}/${live.length}</b> answered`;ac.classList.toggle('all',answered.length===live.length)}
   if(!rev){
     el.innerHTML=`<span class="ainfo"><b>${answered.length}</b> / ${live.length} answered</span>`+live.map(p=>`<span class="adot ${answered.includes(p)?'on':''}">${esc(p.nick)}</span>`).join('');
   }else{
@@ -1122,6 +1142,7 @@ function onPeersHost(){
   let added=false;
   live.forEach(p=>{if(!G.names.includes(p.nick)&&G.names.length<40){G.names.push(p.nick);added=true}});
   if(added)commit();
+  if(G.phase==='q'&&!G.rev[G.i]&&G.timerEnd>Date.now()&&live.length>0&&live.every(p=>p.g===G.game&&p.ans&&p.ans[G.i]!==undefined)){toggleReveal();return}
   if(G.phase==='q'&&G.rev[G.i]){const n0=(G.aw[G.i]||[]).length;autoAward(G.i);if((G.aw[G.i]||[]).length!==n0)commit()}
   if(joinOpen)renderJoin();
   if(G.phase!=='lobby'||!joinOpen){renderScore();renderStats();renderChips();updateAnsInfo();if(G.phase==='end')renderWin()}
@@ -1292,8 +1313,8 @@ $('playToo').onclick=()=>{try{localStorage.setItem('pr-xmas-role','player')}catc
 let armed=false;
 $('reset').onclick=()=>{
   const b=$('reset');
-  if(!armed){armed=true;b.textContent='Click again to reset';setTimeout(()=>{armed=false;b.textContent='Reset scores'},3000);return}
-  const names=G.names.slice();G=newGame(names);G.phase='q';armed=false;b.textContent='Reset scores';commit();renderHost();
+  if(!armed){armed=true;b.textContent='Click again to restart';setTimeout(()=>{armed=false;b.textContent='Restart game'},3000);return}
+  const names=G.names.slice();G=newGame(names);G.phase='q';startTimer();held=false;armed=false;b.textContent='Restart game';if(dbh)fb('players','DELETE').catch(()=>{});commit();renderHost();
 };
 document.addEventListener('keydown',e=>{
   if(role!=='host'||e.target.tagName==='INPUT'||joinOpen||G.phase==='end')return;
