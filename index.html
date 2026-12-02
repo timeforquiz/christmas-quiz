@@ -850,6 +850,7 @@ body.player .foot{margin-top:24px}
           <button class="btn btn-ghost btn-sm" id="editP">Edit players</button>
           <button class="btn btn-ghost btn-sm" id="playToo">Play on this device</button>
           <button class="btn btn-warn btn-sm" id="reset">Restart game</button>
+          <button class="btn btn-warn btn-sm" id="wipe">New game (clear players)</button>
         </div>
       </section>
       <section class="card">
@@ -917,13 +918,14 @@ const LKEY='pr-xmas-quiz-v3',PKEY='pr-xmas-player-v1';
 const $=id=>document.getElementById(id);
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function rid(){return Math.random().toString(36).slice(2,8)}
-function newGame(names){return {v:3,game:rid(),phase:'lobby',i:0,rev:{},aw:{},names:names||[],timerEnd:0,pick:{}}}
+function newGame(names){return {v:3,game:rid(),phase:'lobby',i:0,rev:{},aw:{},names:names||[],timerEnd:0,pick:{},wipe:''}}
 let G=newGame(),role='host',room=null,dbh=null,live=[],held=false,PREV=null,burstNext=false,joinOpen=false,winShown=false;
 let isAdmin=false;
+let myWipe=null;
 let myNick=null,myAns={},myGame=null,roomOK=false,stateLoaded=false,playerErr='';
 
 /* ---------- persistence (host) ---------- */
-function snap(){return {v:3,game:G.game,phase:G.phase,i:G.i,rev:G.rev,aw:G.aw,names:G.names,timerEnd:G.timerEnd,t:Date.now()}}
+function snap(){return {v:3,game:G.game,phase:G.phase,i:G.i,rev:G.rev,aw:G.aw,names:G.names,timerEnd:G.timerEnd,wipe:G.wipe||'',t:Date.now()}}
 function saveLocal(){try{localStorage.setItem(LKEY,JSON.stringify(snap()))}catch(e){}}
 let pushing=false,again=false,pt=null;
 function commit(){if(role!=='host'||held)return;saveLocal();clearTimeout(pt);pt=setTimeout(pushNow,120)}
@@ -1182,8 +1184,8 @@ function renderWin(){
 function inlineArt(){document.querySelectorAll('svg[data-c]').forEach(s=>{if(s.firstChild)return;const sym=document.getElementById(s.dataset.c);if(sym)s.innerHTML=sym.innerHTML})}
 
 /* ================= PLAYER ================= */
-function loadMine(){try{const o=JSON.parse(localStorage.getItem(PKEY));if(o&&o.nick){myNick=o.nick;myAns=o.ans||{};myGame=o.g||null}}catch(e){}}
-function saveMine(){try{localStorage.setItem(PKEY,JSON.stringify({nick:myNick,g:myGame,ans:myAns}))}catch(e){}}
+function loadMine(){try{const o=JSON.parse(localStorage.getItem(PKEY));if(o&&o.nick){myNick=o.nick;myAns=o.ans||{};myGame=o.g||null;myWipe=(o.w===undefined?'':o.w)}}catch(e){}}
+function saveMine(){try{localStorage.setItem(PKEY,JSON.stringify({nick:myNick,g:myGame,ans:myAns,w:myWipe}))}catch(e){}}
 function announce(){if(!room||!myNick)return;room.presence({nick:myNick,g:G.game||null,ans:myAns}).catch(()=>{})}
 async function joinAs(raw){
   const v=String(raw||'').trim().replace(/\s+/g,' ').slice(0,16);
@@ -1191,7 +1193,7 @@ async function joinAs(raw){
   try{await pollPeers()}catch(e){}
   readPeers();
   if(live.some(p=>p.nick.toLowerCase()===v.toLowerCase()&&!p.isMe)){playerErr='That nick is taken. Try another.';renderPlayer();return}
-  playerErr='';myNick=v;myAns={};myGame=G.game||null;saveMine();announce();renderPlayer();
+  playerErr='';myNick=v;myAns={};myGame=G.game||null;myWipe=stateLoaded?(G.wipe||''):null;saveMine();announce();renderPlayer();
 }
 function answer(k){
   if(G.rev[G.i]||myAns[G.i]!==undefined||locked())return;
@@ -1250,6 +1252,7 @@ function renderPlayer(){
 function applyState(data){
   const prevGame=G.game;
   G=Object.assign(newGame(),data||{});
+  { const gw=G.wipe||''; if(myNick&&myWipe!==null&&myWipe!==gw){myNick=null;myAns={};myGame=null;myWipe=gw;saveMine();lastView=''} else if(myWipe===null)myWipe=gw; }
   if(G.game!==prevGame||G.game!==myGame){if(myGame!==G.game){myGame=G.game;myAns={};saveMine();announce()}}
   stateLoaded=true;roomOK=true;if(playerErr==='Lost the connection to the quiz.')playerErr='';
   renderPlayer();
@@ -1315,6 +1318,15 @@ $('reset').onclick=()=>{
   const b=$('reset');
   if(!armed){armed=true;b.textContent='Click again to restart';setTimeout(()=>{armed=false;b.textContent='Restart game'},3000);return}
   const names=G.names.slice();G=newGame(names);G.phase='q';startTimer();held=false;armed=false;b.textContent='Restart game';if(dbh)fb('players','DELETE').catch(()=>{});commit();renderHost();
+};
+let wArmed=false;
+$('wipe').onclick=()=>{
+  const b=$('wipe');
+  if(!wArmed){wArmed=true;b.textContent='Click again to clear everything';setTimeout(()=>{wArmed=false;b.textContent='New game (clear players)'},3500);return}
+  wArmed=false;b.textContent='New game (clear players)';
+  G=newGame([]);G.wipe=rid();held=false;PREV=null;winShown=false;$('win').classList.remove('show');
+  commit();renderHost();openJoin();
+  const clr=()=>{fb('players','DELETE').catch(()=>{})};clr();setTimeout(clr,2500);setTimeout(clr,6000);
 };
 document.addEventListener('keydown',e=>{
   if(role!=='host'||e.target.tagName==='INPUT'||joinOpen||G.phase==='end')return;
