@@ -796,6 +796,7 @@ body.player .foot{margin-top:24px}
     <div class="pcount" id="pcount"></div>
     <button class="btn btn-go" id="joinGo">Start game</button>
     <div><button class="btn btn-ghost-w" id="resume" hidden>Resume previous game</button></div>
+    <div style="margin-top:10px"><button class="btn btn-ghost-w" id="wipe2">Clear all players &amp; reset</button></div>
   </div>
 </section>
 
@@ -1319,15 +1320,22 @@ $('reset').onclick=()=>{
   if(!armed){armed=true;b.textContent='Click again to restart';setTimeout(()=>{armed=false;b.textContent='Restart game'},3000);return}
   const names=G.names.slice();G=newGame(names);G.phase='q';startTimer();held=false;armed=false;b.textContent='Restart game';if(dbh)fb('players','DELETE').catch(()=>{});commit();renderHost();
 };
-let wArmed=false;
-$('wipe').onclick=()=>{
-  const b=$('wipe');
-  if(!wArmed){wArmed=true;b.textContent='Click again to clear everything';setTimeout(()=>{wArmed=false;b.textContent='New game (clear players)'},3500);return}
-  wArmed=false;b.textContent='New game (clear players)';
+function doWipe(){
   G=newGame([]);G.wipe=rid();held=false;PREV=null;winShown=false;$('win').classList.remove('show');
+  if($('resume'))$('resume').hidden=true;
   commit();renderHost();openJoin();
   const clr=()=>{fb('players','DELETE').catch(()=>{})};clr();setTimeout(clr,2500);setTimeout(clr,6000);
-};
+}
+function armBtn(id,label,armedLabel,fn){
+  let armed=false;
+  $(id).onclick=()=>{
+    const b=$(id);
+    if(!armed){armed=true;b.textContent=armedLabel;setTimeout(()=>{armed=false;b.textContent=label},3500);return}
+    armed=false;b.textContent=label;fn();
+  };
+}
+armBtn('wipe','New game (clear players)','Click again to clear everything',doWipe);
+armBtn('wipe2','Clear all players & reset','Click again to confirm',doWipe);
 document.addEventListener('keydown',e=>{
   if(role!=='host'||e.target.tagName==='INPUT'||joinOpen||G.phase==='end')return;
   if(e.key==='ArrowRight'){if(G.rev[G.i]){if(G.i===MAIN-1||G.i===TBI)finish();else go(G.i+1)}}
