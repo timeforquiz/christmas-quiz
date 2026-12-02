@@ -804,7 +804,7 @@ body.player .foot{margin-top:24px}
     </div>
     <div class="eyebrow">Team Christmas quiz</div>
     <h1>Christmas around the <span class="accent">world</span></h1>
-    <p class="sub">Traditions from Poland to Thailand. Read the question, let everyone answer, reveal, award the point.</p>
+    <p class="sub">Read the question, let everyone answer, reveal, award the point.</p>
     <div class="stats">
       <div class="stat"><small>Question</small><b id="stQ">1 <span>/ 14</span></b></div>
       <div class="stat"><small>Revealed</small><b id="stR">0 <span>/ 14</span></b></div>
@@ -951,6 +951,11 @@ const isLive=n=>live.some(p=>p.nick===n);
 const liveMode=()=>live.length>0;
 
 /* ---------- timer ---------- */
+const locked=()=>G.timerEnd>0&&Date.now()>=G.timerEnd;
+const TSEC=30;
+function startTimer(){G.timerEnd=G.rev[G.i]?0:Date.now()+TSEC*1000}
+let lastLk=false;
+setInterval(()=>{if(role==='player'&&G.phase==='q'&&!G.rev[G.i]){const l=locked();if(l!==lastLk){lastLk=l;renderPlayer()}}},400);
 function timerLeft(){return G.timerEnd?Math.max(0,Math.min(30,Math.ceil((G.timerEnd-Date.now())/1000))):30}
 function drawTimer(){
   const el=$('timer');if(!el)return;
@@ -1056,7 +1061,7 @@ function renderStats(){
 function renderHost(){renderStage();renderNav();renderScore();renderRegions();renderStats();renderWin()}
 
 /* host actions */
-function go(k){if(k<0||k>=Q.length)return;G.i=k;G.timerEnd=0;commit();renderHost()}
+function go(k){if(k<0||k>=Q.length)return;G.i=k;startTimer();commit();renderHost()}
 function autoAward(i){
   readPeers();
   const a=G.aw[i]=G.aw[i]||[];
@@ -1078,7 +1083,7 @@ function toggleAward(n){
 }
 function finish(){G.phase='end';G.timerEnd=0;winShown=false;commit();renderHost()}
 function backToQuiz(){G.phase='q';commit();renderHost()}
-function playTB(){G.phase='q';G.i=TBI;G.timerEnd=0;commit();renderHost()}
+function playTB(){G.phase='q';G.i=TBI;startTimer();commit();renderHost()}
 function newRound(){
   held=false;G=newGame(G.names.slice());G.names=G.names;if(dbh)fb('players','DELETE').catch(()=>{});commit();renderHost();openJoin();
 }
@@ -1168,14 +1173,14 @@ async function joinAs(raw){
   playerErr='';myNick=v;myAns={};myGame=G.game||null;saveMine();announce();renderPlayer();
 }
 function answer(k){
-  if(G.rev[G.i]||myAns[G.i]!==undefined)return;
+  if(G.rev[G.i]||myAns[G.i]!==undefined||locked())return;
   myAns[G.i]=k;saveMine();announce();renderPlayer();
 }
 let lastView='';
 function renderPlayer(){
   const b=$('pbody');
   if(!roomOK){
-    b.innerHTML=`<div class="pmeta"><span class="chip num">Live quiz</span></div><h2 class="qtext">We can&rsquo;t connect you yet</h2><p class="lead2 dark">${esc(playerErr||'Open this link while signed in to Claude, in the same workspace as the host, and try again.')}</p>`;lastView='err';return;
+    b.innerHTML=`<div class="pmeta"><span class="chip num">Live quiz</span></div><h2 class="qtext">We can&rsquo;t connect you yet</h2><p class="lead2 dark">${esc(playerErr||'Check your internet connection and refresh the page.')}</p>`;lastView='err';return;
   }
   if(!myNick){
     b.innerHTML=`<div class="pmeta"><span class="chip num">Live quiz</span></div>
@@ -1201,10 +1206,11 @@ function renderPlayer(){
   const q=Q[G.i],rev=!!G.rev[G.i],mine=myAns[G.i];
   const meta=`<div class="pmeta"><span class="chip num">${q.tb?'Tiebreaker':'Question '+(G.i+1)+' / '+MAIN}</span><span class="chip">${q.c}</span></div>`;
   if(!rev){
-    const ring=G.timerEnd>Date.now()?timerHTML(false):'';
+    const lk=locked()&&mine===undefined;lastLk=locked();
+    const ring=G.timerEnd>0?timerHTML(false):'';
     b.innerHTML=`${meta}<div class="qrow"><h2 class="qtext">${q.q}</h2>${ring}</div>
-      <div class="opts">${q.o.map((t,k)=>`<button class="opt ${mine===k?'mine':''} ${mine!==undefined&&mine!==k?'dim':''}" data-k="${k}" ${mine!==undefined?'disabled':''}><span class="k">${String.fromCharCode(65+k)}</span><span class="t">${t}</span></button>`).join('')}</div>
-      <p class="lead2 dark" style="margin-top:16px">${mine!==undefined?'Answer locked in. Waiting for the host to reveal&hellip;':'Pick one answer. You can&rsquo;t change it.'}</p>`;
+      <div class="opts">${q.o.map((t,k)=>`<button class="opt ${mine===k?'mine':''} ${mine!==undefined&&mine!==k?'dim':''}" data-k="${k}" ${mine!==undefined||lk?'disabled':''}><span class="k">${String.fromCharCode(65+k)}</span><span class="t">${t}</span></button>`).join('')}</div>
+      <p class="lead2 dark" style="margin-top:16px">${mine!==undefined?'Answer locked in. Waiting for the host to reveal&hellip;':(lk?'Time&rsquo;s up! Waiting for the host to reveal&hellip;':'Pick one answer. You can&rsquo;t change it.')}</p>`;
     b.querySelectorAll('.opt').forEach(o=>o.onclick=()=>answer(+o.dataset.k));
     drawTimer();lastView='q'+G.i;return;
   }
@@ -1224,7 +1230,7 @@ function applyState(data){
   const prevGame=G.game;
   G=Object.assign(newGame(),data||{});
   if(G.game!==prevGame||G.game!==myGame){if(myGame!==G.game){myGame=G.game;myAns={};saveMine();announce()}}
-  stateLoaded=true;roomOK=true;playerErr='';
+  stateLoaded=true;roomOK=true;if(playerErr==='Lost the connection to the quiz.')playerErr='';
   renderPlayer();
 }
 
@@ -1277,7 +1283,7 @@ $('nickAdd').onclick=addManual;
 $('joinGo').onclick=()=>{
   if($('nick').value.trim())addManual();
   if(!G.names.length)return;
-  if(G.phase==='lobby'){G.phase='q';G.i=0;G.rev={};G.aw={};G.pick={};G.timerEnd=0}
+  if(G.phase==='lobby'){G.phase='q';G.i=0;G.rev={};G.aw={};G.pick={};startTimer()}
   held=false;joinOpen=false;$('join').classList.remove('show');commit();renderHost();
 };
 $('resume').onclick=()=>{G=PREV;PREV=null;held=false;joinOpen=false;$('join').classList.remove('show');commit();renderHost()};
